@@ -53,7 +53,13 @@ const staticOnly=location.protocol==='file:'||/\.(vercel\.app|github\.io)$/.test
 const $=id=>document.getElementById(id),app=$('app'),help=$('help'),leave=$('leave'),now=()=>new Date().toISOString().slice(0,10),math=/^en-(GB|AU|NZ|IE)/i.test(navigator.language)?'maths':'math'
 let state={log:[],sound:true,days:[],best:{}},ctx,game,loop,detail=0,op=0,level=1
 try{Object.assign(state,JSON.parse(localStorage.numrush1||'{}'))}catch{}
-function save(){try{localStorage.numrush1=JSON.stringify(state)}catch{}}
+function syncLevel(){
+ try{
+  const saved=JSON.parse(localStorage.numrush1||'{}').offline||0
+  if(saved>(state.offline||0)){state.offline=saved;if(staticOnly)state.cleared=saved}
+ }catch{}
+}
+function save(){syncLevel();try{localStorage.numrush1=JSON.stringify(state)}catch{}}
 const svg=(s,size=21)=>'<svg aria-hidden="true" viewBox="0 0 24 24" width="'+size+'" height="'+size+'" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">'+s+'</svg>',arrow=svg('<path d="M4 12h16m-7-7 7 7-7 7" />'),check=svg('<path d="M4 13l5 5L20 6" />',30)
 function soundIcon(){$('audio').innerHTML=svg('<path d="M3 9h4l5-4v14l-5-4H3z" />'+(state.sound?'<path d="M16 8q4 4 0 8m3-11q7 7 0 14" />':'<path d="M16 10l5 5m-5 0 5-5" />'));$('audio').setAttribute('aria-pressed',state.sound)}
 function beep(f=520){if(!state.sound)return;try{ctx??=new (window.AudioContext||window.webkitAudioContext)();ctx.resume();let a=ctx.createOscillator(),b=ctx.createGain();a.frequency.value=f;a.type='sine';b.gain.setValueAtTime(.085,ctx.currentTime);b.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.12);a.connect(b).connect(ctx.destination);a.start();a.stop(ctx.currentTime+.13)}catch{}}
@@ -63,7 +69,7 @@ function screen(id){if(ws)disconnect();clearInterval(loop);game=null;document.bo
 const icons=['<path d="M36 4 10 35h17l-1 24 28-34H35z" fill="#ff986d" />','<rect x="8" y="12" width="42" height="42" rx="9" fill="#c1a5ff" transform="rotate(-12 29 33)" /><path d="M22 23l15 16m-15 0 15-16M40 13h17m-8-8v17" stroke="#121424" />','<path d="M5 18l15-8 14 9v21l-15 9-14-9z" fill="#79e4ff" /><path d="M5 18l14 9 15-8M19 27v21" /><path d="M30 29l15-9 14 9v21l-14 8-15-8z" fill="#ffcb60" /><path d="M30 29l15 9 14-9M45 38v20" />']
 function art(i){return '<svg class=ico viewBox="0 0 64 64" stroke="#101221" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round" fill="none">'+icons[i]+'</svg>'}
 const titles=['World Sprint','Quick Sprint','Practice','Pattern Lab','Friend challenge','Computer race','Pass & play','Live match']
-function home(){screen('play');let reset=new Date(Date.parse(now())+86400000),best=state.best[now()]
+function home(){syncLevel();screen('play');let reset=new Date(Date.parse(now())+86400000),best=state.best[now()]
 app.innerHTML='<section class=hero>'+$('mascot').innerHTML+'<div class=strap>✦ &nbsp; Daily challenge</div><h1>World Sprint</h1><p>60 seconds. Same questions for everyone.</p><button class=primary onclick="intro(0)">'+(best==null?'Play today’s round':'Beat your best · '+best)+' '+arrow+'</button><div class=sub>'+svg('<circle cx=12 cy=12 r="9" /><path d="M12 7v5l3 2" />',16)+'Resets at '+reset.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',timeZoneName:'short'})+' · <span id=count></span></div></section>'+ladderMenu()+battleMenu()+'<div class=between><h2>Solo games</h2><span class=tiny>3 modes</span></div><div class=modes>'+['30 seconds of mental '+math,'Choose your level. No timer.','Find the missing number.'].map((desc,i)=>'<button class=mode onclick="intro('+(i+1)+')">'+art(i)+'<div><h3>'+titles[i+1]+'</h3><p>'+desc+'</p></div><span class=arrow>'+arrow+'</span></button>').join('')+'</div><div class="between note"><span>Stats saved on this device</span><button onclick="friends()">Challenge a friend →</button></div><footer class="homeFoot"><button aria-haspopup="dialog" onclick="$(&quot;about&quot;).showModal()">About Numrush</button><a href="https://x.com/ShauryaBuilds" target="_blank" rel="noopener noreferrer" aria-label="Follow the founder @ShauryaBuilds on X (opens in a new tab)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M18.9 2H22l-7.4 8.5L23.3 22h-6.8l-5.3-7-6.1 7H2l7.8-9L1.4 2h6.9l4.8 6.4zM17.6 20H19L7.3 3.9H5.5z"/></svg>Follow the founder <span aria-hidden="true">↗</span></a></footer>'
 function tick(){let sec=Math.ceil((reset-Date.now())/1000);if(sec<=0){home();return}$('count').textContent=Math.floor(sec/3600)+'h '+Math.floor(sec/60)%60+'m left'}tick();loop=setInterval(tick,1000)}
 function panel(title,body,id='play'){screen(id);app.innerHTML='<div class=panel><div class=between><button class=quiet onclick="home()">← Home</button><span class=strap>Numrush</span></div><br><h2>'+title+'</h2>'+body+'</div>'}
@@ -229,26 +235,64 @@ async function api(action,extra={}){
  return r.json()
 }
 function ladderMenu(){return '<div class=between><h2>Endless climb</h2><button class=quiet onclick="leaders()">'+(staticOnly?'My record':'Leaderboard ↗')+'</button></div><button class=battle style="width:100%;background:#30274c;color:white;border:1px solid #8874c7" onclick="climb()"><b>Level '+((state.cleared||0)+1)+' · Get 8 of 10 right</b>'+arrow+'</button>'}
-function localPack(){
- const level=state.offline||0,n=level+1,r=x=>1+Math.floor(Math.random()*x)
- return {level,q:Array.from({length:10},(_,j)=>{
- let a=n+1+r(n*2+5),b=r(4+n),k=j%Math.min(n,4)
+// Reserve a whole round atomically, including prompts in abandoned games.
+const volatileSeen=new Set()
+function climbCandidate(n,j,attempt){
+ const r=max=>1+Math.floor(Math.random()*max)
+ const k=j%Math.min(n,4),extra=Math.floor(attempt/8)*4
+ let a=n+1+r(n*2+5+extra),b=r(4+n+Math.floor(extra/2))
  if(k===1&&b>a)[a,b]=[b,a]
  if(k===3)a*=b
- let text=a+' '+'+−×÷'[k]+' '+b,ans=[a+b,a-b,a*b,a/b][k]
- if(n>=5){let c=r(n*2);text='('+text+') + '+c;ans+=c}
- return {text,ans}
- })}
+ const op='+−×÷'[k],c=n>=5?r(n*2):0
+ let text=a+' '+op+' '+b,ans=[a+b,a-b,a*b,a/b][k]
+ if(c){text='('+text+') + '+c;ans+=c}
+ if((k===0||k===2)&&a>b)[a,b]=[b,a]
+ return {id:[k,a,b,c].join(','),text,ans}
+}
+function localPack(){
+ const level=state.offline||0
+ return new Promise((resolve,reject)=>{
+  const open=indexedDB.open('numrush-climb-v1',1)
+  open.onupgradeneeded=()=>open.result.createObjectStore('used')
+  open.onerror=()=>reject(open.error)
+  open.onsuccess=()=>{
+   const db=open.result,q=[]
+   const tx=db.transaction('used','readwrite'),used=tx.objectStore('used')
+   db.close()
+   tx.onabort=()=>reject(tx.error)
+   tx.oncomplete=()=>resolve({level,q})
+   function reserve(attempt){
+    const item=climbCandidate(level+1,q.length,attempt)
+    const check=used.getKey(item.id)
+    check.onsuccess=()=>{
+     if(check.result!==undefined||volatileSeen.has(item.id))return reserve(attempt+1)
+     used.add(1,item.id)
+     q.push(item)
+     if(q.length<10)reserve(0)
+    }
+   }
+   reserve(0)
+  }
+ }).catch(()=>{
+  const q=[]
+  for(let tries=0;q.length<10;tries++){
+   const item=climbCandidate(level+1,q.length,tries)
+   if(volatileSeen.has(item.id))continue
+   volatileSeen.add(item.id);q.push(item);tries=-1
+  }
+  return {level,q,temporary:true}
+ })
 }
 async function climb(){
+ syncLevel()
  panel('Endless climb','<p id=loading>Preparing your level…</p>')
  const marker=$('loading')
  let p
- try{if(staticOnly)throw Error();p=await api('start');p.q=p.questions.map(text=>({text}))}catch{p=localPack()}
+ try{if(staticOnly)throw Error();p=await api('start');p.q=p.questions.map(text=>({text}))}catch{p=await localPack()}
  if(!marker.isConnected)return
  pack=p;state.cleared=p.level;save()
  titles[8]='Level '+(p.level+1)
- panel(titles[8],'<p>'+(p.ticket?p.name+' · Ranked':'Offline · Device progress only')+'</p><p>Get 8 out of 10 right to move up. No timer. Bigger numbers every level. Review mistakes at the end.</p>'+action('Start level','start(8)'))
+ panel(titles[8],'<p>'+(p.ticket?p.name+' · Ranked':p.temporary?'Temporary round · History unavailable':'Saved on this device')+'</p><p>Get 8 out of 10 right to move up. No timer. Bigger numbers every level. Review mistakes at the end.</p>'+action('Start level','start(8)'))
 }
 async function complete(g){
  let p=pack
@@ -262,7 +306,7 @@ async function complete(g){
  }
  let pass=g.score>=8
  state.cleared=p.level+Number(pass)
- if(!p.ticket)state.offline=state.cleared
+ if(!p.ticket)state.offline=state.cleared=Math.max(state.offline||0,state.cleared)
  if(!state.days.includes(g.day))state.days.push(g.day)
  state.log.unshift({day:g.day,score:g.score,n:10,i:8});state.log=state.log.slice(0,100);save()
  if(!marker.isConnected)return
