@@ -26,6 +26,7 @@
 <g fill="#fff" font-size="46" font-weight="bold"><text transform="translate(37 234) rotate(-14)">÷</text><text transform="translate(365 75) rotate(18)">×</text><text transform="translate(381 267) rotate(15)">+</text></g><use href="#star" x=169 y=42  /><use href="#star" x=71 y=151  /><use href="#star" x=420 y=110  /></svg>
 </template>
 <script>
+const staticOnly=location.protocol==='file:'||/\.(vercel\.app|github\.io)$/.test(location.hostname)
 const $=id=>document.getElementById(id),app=$('app'),help=$('help'),leave=$('leave'),now=()=>new Date().toISOString().slice(0,10),math=/^en-(GB|AU|NZ|IE)/i.test(navigator.language)?'maths':'math'
 let state={log:[],sound:true,days:[],best:{}},ctx,game,loop,detail=0,op=0,level=1
 try{Object.assign(state,JSON.parse(localStorage.numrush1||'{}'))}catch{}
@@ -125,9 +126,9 @@ function passStart(){passRound={seed:100000+Math.floor(Math.random()*900000)};pa
 function passFinish(g){if(passRound.first===undefined){passRound.first=g.score;panel('Pass to Player 2','<p>Your turn. You’ll get the same questions in the same order.</p>'+action('Start Player 2','start(6,passRound.seed)'));return}
  let a=passRound.first,b=g.score;panel(a===b?'It’s a tie!':'Player '+(a>b?1:2)+' wins!',scoreUI(a,b,'Player 1','Player 2')+action('New match','passStart()'))}
 function scoreUI(a,b,l='You',r='Rival'){return '<div class=scoreline><div class=side>'+l+'<b id=myScore>'+a+'</b></div><small>VS</small><div class=side>'+r+'<b id=theirScore>'+b+'</b></div></div>'}
-function offline(){panel('Live play needs a server','<p>This downloaded copy runs solo games, computer races and two-player pass & play. Open the server edition to meet another player online and chat.</p>'+action('Play on one device','passStart()')+'<button class="wide quiet" onclick="bots()">Play the computer</button>')}
-function findMatch(){if(location.protocol==='file:')return offline();panel('Live match','<p>Play a real opponent for 30 seconds. Both players get the same sequence. If nobody is waiting, you can stay in the queue or leave.</p><p class=field>Chat is optional. Keep personal details private. You can mute your rival or leave at any time.</p>'+action('Find an opponent',"connect('find')"))}
-function privateRoom(){if(location.protocol==='file:')return offline();panel('Private room','<p>Share a six-character room code with one friend. Both players must be connected and ready.</p>'+action('Create room',"connect('create')")+'<div class=field>Already have a room code?</div><input id=roomCode maxlength=6 autocomplete=off placeholder="ABC123" aria-label="Room code"><div id=msg role=status></div><button class="wide quiet" onclick="enterRoom()">Join room →</button>','friends')}
+function offline(){panel('Live play needs a server','<p>This edition runs solo games, computer races and two-player pass & play. Live matches and chat require the multiplayer server.</p>'+action('Play on one device','passStart()')+'<button class="wide quiet" onclick="bots()">Play the computer</button>')}
+function findMatch(){if(staticOnly)return offline();panel('Live match','<p>Play a real opponent for 30 seconds. Both players get the same sequence. If nobody is waiting, you can stay in the queue or leave.</p><p class=field>Chat is optional. Keep personal details private. You can mute your rival or leave at any time.</p>'+action('Find an opponent',"connect('find')"))}
+function privateRoom(){if(staticOnly)return offline();panel('Private room','<p>Share a six-character room code with one friend. Both players must be connected and ready.</p>'+action('Create room',"connect('create')")+'<div class=field>Already have a room code?</div><input id=roomCode maxlength=6 autocomplete=off placeholder="ABC123" aria-label="Room code"><div id=msg role=status></div><button class="wide quiet" onclick="enterRoom()">Join room →</button>','friends')}
 function enterRoom(){let c=$('roomCode').value.trim().toUpperCase();if(!/^[A-HJ-NP-Z2-9]{6}$/.test(c)){$('msg').textContent='Enter a six-character room code.';return}connect('join',c)}
 function send(m){if(ws?.readyState===1)ws.send(JSON.stringify(m))}
 function disconnect(){let s=ws;ws=null;if(s)s.close();phase='';clearInterval(loop);game=null;leave.close()}
@@ -204,7 +205,7 @@ async function api(action,extra={}){
  if(!r.ok)throw Error()
  return r.json()
 }
-function ladderMenu(){return '<div class=between><h2>Endless climb</h2><button class=quiet onclick="leaders()">Leaderboard ↗</button></div><button class=battle style="width:100%;background:#30274c;color:white;border:1px solid #8874c7" onclick="climb()"><b>Level '+((state.cleared||0)+1)+' · Get 8 of 10 right</b>'+arrow+'</button>'}
+function ladderMenu(){return '<div class=between><h2>Endless climb</h2><button class=quiet onclick="leaders()">'+(staticOnly?'My record':'Leaderboard ↗')+'</button></div><button class=battle style="width:100%;background:#30274c;color:white;border:1px solid #8874c7" onclick="climb()"><b>Level '+((state.cleared||0)+1)+' · Get 8 of 10 right</b>'+arrow+'</button>'}
 function localPack(){
  const level=state.offline||0,n=level+1,r=x=>1+Math.floor(Math.random()*x)
  return {level,q:Array.from({length:10},(_,j)=>{
@@ -220,7 +221,7 @@ async function climb(){
  panel('Endless climb','<p id=loading>Preparing your level…</p>')
  const marker=$('loading')
  let p
- try{if(location.protocol==='file:')throw Error();p=await api('start');p.q=p.questions.map(text=>({text}))}catch{p=localPack()}
+ try{if(staticOnly)throw Error();p=await api('start');p.q=p.questions.map(text=>({text}))}catch{p=localPack()}
  if(!marker.isConnected)return
  pack=p;state.cleared=p.level;save()
  titles[8]='Level '+(p.level+1)
@@ -248,12 +249,12 @@ async function leaders(w=false){
  panel('Leaderboard','<p id=loading>Loading scores…</p>')
  let marker=$('loading')
  try{
- if(location.protocol==='file:')throw Error()
+ if(staticOnly)throw Error()
  let r=await api('board')
  if(!marker.isConnected)return
  let rows=w?r.winsList:r.levelList
  panel('Leaderboard','<p>'+r.name+' · '+r.level+' levels cleared</p><div class=pick><button class="'+(!w?'on':'')+'" onclick="leaders()">Levels</button><button class="'+(w?'on':'')+'" onclick="leaders(true)">Live wins</button></div><p>Top 20 · '+(w?'Public matches with both players active':'Highest level cleared')+'</p>'+(rows.map(([name,l,v],i)=>'<div class="log between"><b style="color:'+(name===r.name?'var(--lime)':'inherit')+'">'+(i+1)+'. '+name+'</b><b>'+(w?v:l)+'</b></div>').join('')||'<p>No scores yet. Claim the first spot.</p>')+action(w?'Find match':'Play level',w?'findMatch()':'climb()'))
- }catch{if(marker.isConnected)panel('Offline','<p>Connect to the game server to see global rankings. You’ve cleared '+(state.offline||0)+' levels offline.</p>'+action('Play level','climb()'))}
+ }catch{if(marker.isConnected)panel('My record','<p>Shared rankings require the multiplayer server. You’ve cleared '+(state.offline||0)+' levels offline.</p>'+action('Play level','climb()'))}
 }
 
 home()
