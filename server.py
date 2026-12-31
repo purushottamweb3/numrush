@@ -33,7 +33,9 @@ def record(uid,score,win):
 pending={}
 async def api(req):
     if req.content_type!="application/json":raise web.HTTPBadRequest()
-    m=await req.json()
+    try:m=await req.json()
+    except ValueError:raise web.HTTPBadRequest()
+    if not isinstance(m,dict):raise web.HTTPBadRequest()
     uid=identity(m.get('key'))
     if not uid:raise web.HTTPBadRequest()
     level=(db.execute("select level from players where id=?",(uid,)).fetchone() or (0,))[0]
@@ -44,7 +46,8 @@ async def api(req):
     elif m.get("action")=="start":
         if len(pending)>=2000:pending.pop(next(iter(pending)))
         q=[]
-        for j in range(10):
+        while len(q)<10:
+            j=len(q)
             n=level+1
             a=random.randint(2+n,6+3*n)
             b=random.randint(1,4+n)
@@ -57,13 +60,15 @@ async def api(req):
                 c=random.randint(1,2*n)
                 t=f"({t}) + {c}"
                 v+=c
-            q.append((t,v))
+            if all(prev!=t for prev,_ in q):q.append((t,v))
         out['ticket']=secrets.token_hex(12)
         out['questions']=[t for t,v in q]
         pending[out['ticket']]=(uid,level,q)
     elif m.get("action")=="finish":
         entry=pending.get(str(m.get("ticket")))
         if not entry or entry[:2]!=(uid,level):raise web.HTTPConflict()
+        if not isinstance(m.get("answers"),list) or len(m["answers"])!=10 or any(type(a)!=int for a in m["answers"]):
+            raise web.HTTPBadRequest()
         pending.pop(m["ticket"])
         answers=[v for t,v in entry[2]]
         score=sum(type(a)==int and a==v for a,v in zip(m['answers'],answers))
@@ -139,12 +144,16 @@ class Room:
             ok=ans==m['value']
             self.scores[i]+=int(ok)
             self.indices[i]+=1
-            if len(self.questions)<=ix+1:self.questions.append(question(ix+1))
+            if len(self.questions)<=ix+1:
+                for _ in range(64):
+                    candidate=question(ix+1)
+                    if candidate not in self.questions:break
+                self.questions.append(candidate)
             await ws.send_json(dict(type='next',ok=ok,ans=ans,prompt=self.questions[ix+1][0],index=ix+1))
             await self.send(type='scores',scores=self.scores)
     async def leave(self,ws):
         if self in waiting:waiting.remove(self)
-        if self.code:rooms.pop(self.code,None)
+        if self.code and rooms.get(self.code) is self:rooms.pop(self.code,None)
         if self.task:self.task.cancel()
         if ws in self.people:self.people.remove(ws)
         self.phase='closed'
@@ -175,6 +184,7 @@ async def socket(req):
             kind=m.get('type')
             if not room:
                 ws["uid"]=identity(m.get("key"))
+                if not ws['uid']:break
                 if kind=='create':
                     while True:
                         code=''.join(secrets.choice('ABCDEFGHJKLMNPQRSTUVWXYZ23456789') for _ in range(6))
@@ -186,9 +196,16 @@ async def socket(req):
                     if not room or room.phase!='waiting':
                         room=None
                         await ws.send_json(dict(type='invalid'));break
-                elif kind=='find':room=waiting.pop(0) if waiting else Room()
+                elif kind=='find':
+                    room=next((x for x in waiting if x.people and not x.people[0].closed and x.people[0]['uid']!=ws['uid']),None)
+                    if room:waiting.remove(room)
+                    else:room=Room()
                 else:break
-                async with room.lock:await room.join(ws)
+                async with room.lock:
+                    if room.phase!='waiting' or len(room.people)>=2 or (room.people and room.people[0].closed):
+                        room=None
+                        await ws.send_json(dict(type='invalid'));break
+                    await room.join(ws)
                 continue
             if kind=='chat':
                 while texts and t-texts[0]>6:texts.popleft()

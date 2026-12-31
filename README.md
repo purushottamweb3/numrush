@@ -33,3 +33,9 @@ Eight correct answers out of ten unlock the next level. Addition, subtraction, m
 
 ## Rankings
 Use a persistent volume for NUMRUSH_DB (default scores.db). The server records levels, public match wins and best public score against a hashed browser identifier. Clear site data and you lose access to that alias. Only completed public games with two distinct active profiles count. The server checks answers, but this is casual play without bot protection, accounts, chat reporting or moderation. Add safeguards before broad public chat rollout.
+
+## Friend links and review rounds
+
+On Vercel and GitHub Pages the home menu shows pass-and-play and asynchronous challenges. Finish a friend round and copy the challenge link. The recipient gets a start screen with the target score. The seed and score travel in the URL fragment and are for friendly, unranked play. On the Python server, use Copy room link to prefill a private lobby code while the host stays connected.
+
+After solo, climb or CPU rounds, retry just the missed questions. Reviews are untimed, intentionally repeat the original questions and never add stats or unlock levels. Daily and friend seeds stay deterministic. Offline climb history is device-specific.
